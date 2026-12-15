@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wizard – Card Game</title>
+<meta name="claude:search" content="Wizard is a multiplayer trick-taking card game for 2 to 6 friends. Create a room, share the 4-letter code, bid how many tricks you will win each round, and score points for exact bids. Green felt table with colored suits, wizards and jesters; similar to Oh Hell or Judgement.">
+<style>
+:root{--bg:#0e3a2c;--felt:#14513c;--ink:#f4f1e8;--mut:#a9c5b8;--acc:#f5c451;--bad:#ff8a80;--line:rgba(255,255,255,.16);--panel:rgba(0,0,0,.22)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+<section id="home">
+<style>
+#home{max-width:460px;margin:0 auto;padding:28px 18px 40px}
+#home h1{font-size:34px;margin:0 0 4px;letter-spacing:.5px}
+#home h1 span{color:var(--acc)}
+.sub{color:var(--mut);margin:0 0 22px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.box h2{font-size:15px;margin:0 0 10px;color:var(--acc);text-transform:uppercase;letter-spacing:1px}
+input{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0a2a20;color:var(--ink);margin-bottom:10px}
+input.code{text-transform:uppercase;letter-spacing:6px;text-align:center;font-size:22px}
+.btn{display:block;width:100%;padding:13px;border-radius:10px;border:0;background:var(--acc);color:#2b2100;font-weight:700}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#err{color:var(--bad);min-height:20px;margin:6px 0 0;font-size:14px}
+details{color:var(--mut);font-size:14px}
+details p{margin:8px 0}
+summary{cursor:pointer;color:var(--ink)}
+</style>
+<h1>🧙 <span>Wizard</span></h1>
+<p class="sub">The bid-your-tricks card game. 2–6 players, each on their own phone. No accounts needed.</p>
+<div class="box">
+<h2>Your name</h2>
+<input id="nick" maxlength="14" placeholder="e.g. Akhil" autocomplete="off">
+</div>
+<div class="box">
+<h2>Host a game</h2>
+<button class="btn" id="create" disabled>Create room</button>
+</div>
+<div class="box">
+<h2>Join a friend</h2>
+<input id="joincode" class="code" maxlength="4" placeholder="CODE" autocomplete="off">
+<button class="btn alt" id="join" disabled>Join room</button>
+</div>
+<button class="btn alt" id="resume" hidden style="margin-bottom:14px"></button>
+<div id="err" role="status"></div>
+<p id="conn" class="sub" style="font-size:13px">Connecting…</p>
+<details class="box">
+<summary>How to play</summary>
+<p>Round 1 deals 1 card each, round 2 deals 2, and so on. After the deal, one card is flipped to set <b>trump</b>.</p>
+<p>Everyone <b>bids</b> how many tricks they will win. Then you play tricks: follow the led suit if you can. Highest trump wins, otherwise highest of the led suit.</p>
+<p><b>Wizard</b> always wins (first one played). <b>Jester</b> always loses and can be played any time. A wizard flipped as trump lets the dealer pick the suit.</p>
+<p>Score: exact bid = 20 + 10 per trick, otherwise −10 per trick you were off. (The host can switch to simple ±10.)</p>
+</details>
+</section>
+
+<section id="game" hidden>
+<style>
+#game{max-width:560px;margin:0 auto;padding:10px 12px 30px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.ghost{background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--ink)}
+.ghost.sm{padding:3px 8px;font-size:13px}
+.codechip{font-size:14px;color:var(--mut)}
+.codechip b{font-size:20px;letter-spacing:4px;color:var(--ink);margin:0 4px}
+.strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
+.pl{flex:1 0 82px;background:var(--panel);border:2px solid transparent;border-radius:10px;padding:6px 8px;text-align:center;min-width:82px}
+.pl.turn{border-color:var(--acc);box-shadow:0 0 12px rgba(245,196,81,.45)}
+.pl.me .pn{color:var(--acc)}
+.pn{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ps{font-size:22px;font-weight:800}
+.pb{font-size:12px;color:var(--mut);min-height:16px}
+.dl{background:var(--acc);color:#2b2100;border-radius:4px;padding:0 4px;font-size:11px}
+.felt{background:var(--felt);border:1px solid var(--line);border-radius:16px;padding:12px;min-height:200px;margin-bottom:10px}
+.meta{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mut);margin-bottom:8px;gap:8px}
+.meta .trump{display:flex;align-items:center;gap:8px}
+.trick{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:14px 0 6px;min-height:100px}
+.tc{text-align:center;font-size:12px;color:var(--mut)}
+.tc.win .card{outline:3px solid var(--acc)}
+.status{text-align:center;font-weight:600;min-height:24px;margin:6px 0}
+.card{width:50px;height:74px;border-radius:8px;background:#fffdf6;color:#222;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid #cfc8b4;box-shadow:0 2px 4px rgba(0,0,0,.35);user-select:none;flex:0 0 auto;position:relative}
+.card b{font-size:21px;line-height:1}
+.card i{font-style:normal;font-size:24px;line-height:1.1}
+.card.mini{width:34px;height:50px}.card.mini b{font-size:15px}.card.mini i{font-size:16px}
+.card.W{background:linear-gradient(160deg,#6a3fc8,#2b1670);color:#fff;border-color:#bba6ff}
+.card.J{background:linear-gradient(160deg,#e8e4d6,#b9b3a0);color:#444}
+.card.W b,.card.J b{font-size:12px;letter-spacing:.5px}
+.hand{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:10px 0 4px}
+.hand .card{cursor:pointer;transition:transform .12s}
+.hand .card.sel{transform:translateY(-12px);outline:3px solid var(--acc)}
+.hand .card.dim{opacity:.35;cursor:default}
+.acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0}
+.acts button{min-width:48px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:700;font-size:17px}
+.acts button.go{background:var(--acc);color:#2b2100;border:0}
+.acts button:disabled{opacity:.4}
+.list{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:6px 12px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+th,td{padding:5px 6px;text-align:center;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+.pos{color:#8be0a8}.neg{color:var(--bad)}
+.scroll{overflow-x:auto}
+.hint{font-size:13px;color:var(--mut);text-align:center}
+.big{font-size:22px;font-weight:800;text-align:center;margin:6px 0}
+</style>
+<div id="gamebody"></div>
+</section>
+</main>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const SUITS={H:{s:'♥',c:'#d63b3b',n:'Hearts'},S:{s:'♠',c:'#2f5fd0',n:'Spades'},D:{s:'♦',c:'#d98a00',n:'Diamonds'},C:{s:'♣',c:'#1f8a4c',n:'Clubs'}};
+const SK=['H','S','D','C'];
+const isW=c=>c[0]==='W', isJ=c=>c[0]==='J';
+const suit=c=>(isW(c)||isJ(c))?null:c[0];
+const rank=c=>parseInt(c.slice(1),10);
+function mkDeck(){const d=[];for(const s of SK)for(let r=1;r<=13;r++)d.push(s+r);for(let i=1;i<=4;i++){d.push('W'+i);d.push('J'+i);}return d;}
+function rnd(n){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n;}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+function leadSuitOf(trick){for(const t of trick){if(isW(t.c))return null;if(!isJ(t.c))return suit(t.c);}return null;}
+function legal(card,hand,trick){if(isW(card)||isJ(card))return true;const ls=leadSuitOf(trick);if(!ls)return true;if(suit(card)===ls)return true;return !hand.some(x=>suit(x)===ls);}
+function trickWinner(trick,trump){
+  const w=trick.find(t=>isW(t.c));if(w)return w.p;
+  const nums=trick.filter(t=>!isJ(t.c));if(!nums.length)return trick[0].p;
+  const ls=leadSuitOf(trick);
+  const tr=trump?nums.filter(t=>suit(t.c)===trump):[];
+  const pool=tr.length?tr:nums.filter(t=>suit(t.c)===ls);
+  return pool.reduce((a,b)=>rank(b.c)>rank(a.c)?b:a).p;
+}
+function points(mode,b,w){if(mode==='simple')return b===w?10:-10;return b===w?20+10*w:-10*Math.abs(b-w);}
+function sortHand(h){const o={W:0,H:1,S:2,D:3,C:4,J:5};return h.slice().sort((a,b)=>(o[a[0]]-o[b[0]])||(rank(b)-rank(a))||a.localeCompare(b));}
+function cardHtml(c,extra){
+  extra=extra||'';
+  if(isW(c))return `<div class="card W ${extra}" data-c="${c}"><i>✦</i><b>WIZARD</b></div>`;
+  if(isJ(c))return `<div class="card J ${extra}" data-c="${c}"><i>☺</i><b>JESTER</b></div>`;
+  const s=SUITS[suit(c)];
+  return `<div class="card ${extra}" data-c="${c}" style="color:${s.c}"><b>${rank(c)}</b><i>${s.s}</i></div>`;
+}
+const cardName=c=>isW(c)?'Wizard':isJ(c)?'Jester':rank(c)+SUITS[suit(c)].s;
+
+let uid=null,code=null,S=null,H=null,Hh={},myHand=[],myHandRound=-1,sel=null,hostOn=false,q=Promise.resolve(),peer=null,hostConn=null,conns={},myName='',retry=null,leaving=false,online=false;
+const enqueue=f=>{q=q.then(f).catch(e=>console.error(e));return q;};
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const cleanName=s=>(String(s||'').replace(/\s+/g,' ').trim().slice(0,14))||'Player';
+function setErr(t){$('err').textContent=t||'';}
+uid=store.get('wiz.pid');
+if(!uid){const a=new Uint8Array(8);crypto.getRandomValues(a);uid='p'+Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');store.set('wiz.pid',uid);}
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- home ---------- */
+$('nick').value=store.get('wiz.name')||'';
+const hm=location.hash.match(/^#r-([A-Za-z]{4})$/);
+if(hm)$('joincode').value=hm[1].toUpperCase();
+$('joincode').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-Z]/g,'');});
+function nameOrErr(){const n=$('nick').value.trim();if(!n){setErr('Enter your name first.');$('nick').focus();return null;}myName=cleanName(n);store.set('wiz.name',myName);return myName;}
+$('create').onclick=()=>{const n=nameOrErr();if(!n)return;setErr('');hostRoom(null,n);};
+$('join').onclick=()=>{
+  const n=nameOrErr();if(!n)return;
+  const c=$('joincode').value.trim().toUpperCase();
+  if(c.length!==4){setErr('Enter the 4-letter room code.');return;}
+  setErr('');joinRoom(c);
+};
+$('resume').onclick=()=>{
+  const c=store.get('wiz.room'),role=store.get('wiz.role');if(!c)return;
+  myName=cleanName($('nick').value||store.get('wiz.name'));setErr('');
+  if(role==='host'){let r=null;try{r=JSON.parse(store.get('wiz.host.'+c));}catch(e){}if(r&&r.H)hostRoom(c,myName,r);else{store.del('wiz.room');$('resume').hidden=true;}}
+  else joinRoom(c);
+};
+
+/* ---------- connection ---------- */
+function leave(){
+  leaving=true;clearTimeout(retry);
+  try{Object.values(conns).forEach(c=>c.close())}catch(e){}
+  try{if(hostConn)hostConn.close()}catch(e){}
+  try{if(peer)peer.destroy()}catch(e){}
+  if(code&&hostOn)store.del('wiz.host.'+code);
+  peer=null;hostConn=null;conns={};S=null;H=null;Hh={};myHand=[];myHandRound=-1;sel=null;hostOn=false;code=null;online=false;
+  store.del('wiz.room');store.del('wiz.role');
+  $('game').hidden=true;$('home').hidden=false;$('resume').hidden=true;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+}
+function hostRoom(c,n,restore,tries){
+  tries=tries||0;leaving=false;
+  const L='ABCDEFGHJKLMNPQRSTUVWXYZ';
+  if(!c){c='';for(let i=0;i<4;i++)c+=L[rnd(L.length)];}
+  const p=new Peer('wiz-'+c);peer=p;
+  p.on('open',()=>{
+    setErr('');code=c;store.set('wiz.room',c);store.set('wiz.role','host');
+    if(restore){H=restore.H;Hh=restore.Hh||{};}
+    else{H={code:c,host:uid,phase:'lobby',cfg:{scoring:'classic'},players:[{id:uid,name:n}],round:0,total:0,tp:0,scores:{},history:[],bids:{},won:{},trick:[],v:0};Hh={};}
+    hostOn=true;conns={};
+    p.on('connection',conn=>{
+      conn.on('data',d=>onHostMsg(conn,d));
+      conn.on('close',()=>{const k=conn.__pid;if(k&&conns[k]===conn){delete conns[k];}});
+    });
+    try{location.hash='r-'+c}catch(e){}
+    enqueue(commit);
+    if(H.resolving)enqueue(async()=>{await sleep(1200);await finishTrick();});
+  });
+  p.on('error',e=>{
+    if(leaving)return;
+    if(e.type==='unavailable-id'){
+      try{p.destroy()}catch(x){}
+      if(restore&&tries<8){setErr('Reclaiming your room…');setTimeout(()=>hostRoom(c,n,restore,tries+1),2500);}
+      else if(!restore)hostRoom(null,n);
+      else setErr('Could not reclaim room '+c+' yet. Wait a few seconds and tap Resume again.');
+    }else setErr('Connection problem: '+e.type);
+  });
+  p.on('disconnected',()=>{try{p.reconnect()}catch(e){}});
+}
+function onHostMsg(conn,d){
+  if(!d||typeof d!=='object')return;
+  if(d.type==='join'){
+    const pid=String(d.pid||'').slice(0,40);if(!pid)return;
+    enqueue(async()=>{
+      if(!H)return;
+      conn.__pid=pid;
+      if(!H.players.some(p=>p.id===pid)){
+        if(H.phase!=='lobby'){try{conn.send({type:'reject',reason:'That game has already started.'})}catch(e){}return;}
+        if(H.players.length>=6){try{conn.send({type:'reject',reason:'The room is full (6 players).'})}catch(e){}return;}
+        let nm=cleanName(d.name),base=nm,k=2;
+        while(H.players.some(p=>p.name===nm))nm=base+' '+(k++);
+        H.players.push({id:pid,name:nm});
+      }
+      conns[pid]=conn;
+      await commit();
+    });
+  }else if(d.type==='move'){
+    const pid=conn.__pid;if(!pid)return;
+    enqueue(()=>handleMove(pid,d));
+  }
+}
+function joinRoom(c){
+  code=c;leaving=false;store.set('wiz.room',c);store.set('wiz.role','guest');
+  $('conn').textContent='Joining room '+c+'…';
+  const p=new Peer();peer=p;
+  p.on('open',()=>connectHost());
+  p.on('error',e=>{
+    if(leaving)return;
+    if(e.type==='peer-unavailable'){
+      if(!S){leave();setErr('Room '+c+' not found. Check the code, and that the host has the page open.');}
+      else scheduleRetry();
+    }else setErr('Connection problem: '+e.type);
+  });
+  p.on('disconnected',()=>{try{p.reconnect()}catch(e){}});
+}
+function connectHost(){
+  if(leaving||!peer||peer.destroyed)return;
+  const c=peer.connect('wiz-'+code,{reliable:true});hostConn=c;
+  c.on('open',()=>{online=true;c.send({type:'join',pid:uid,name:myName||cleanName(store.get('wiz.name'))});});
+  c.on('data',d=>{
+    if(!d)return;
+    if(d.type==='state'){S=d.S;render();}
+    else if(d.type==='hand'){myHand=d.cards||[];myHandRound=d.round;render();}
+    else if(d.type==='reject'){leave();setErr(d.reason||'Could not join.');}
+  });
+  c.on('close',()=>{online=false;if(S)render();if(!leaving)scheduleRetry();});
+}
+function scheduleRetry(){clearTimeout(retry);retry=setTimeout(()=>{if(!leaving)connectHost();},2000);}
+
+/* ---------- host logic ---------- */
+const ctxKey=s=>`${s.round}.${s.tp}.${s.phase}`;
+const idxOf=id=>H.players.findIndex(p=>p.id===id);
+async function commit(){
+  H.v=(H.v||0)+1;S=clone(H);
+  store.set('wiz.host.'+code,JSON.stringify({H,Hh}));
+  for(const [pid,c] of Object.entries(conns)){try{c.send({type:'state',S});c.send({type:'hand',cards:Hh[pid]||[],round:H.round});}catch(e){}}
+  myHand=(Hh[uid]||[]).slice();myHandRound=H.round;
+  render();
+}
+function firstBidder(){return H.players[(H.dealerIdx+1)%H.players.length].id;}
+async function dealRound(){
+  const n=H.players.length;
+  H.round++;H.tp=0;H.bids={};H.won={};H.players.forEach(p=>H.won[p.id]=0);
+  H.dealerIdx=(H.round-1)%n;H.trick=[];H.resolving=false;H.winner=null;H.lastTrick=null;
+  const d=shuffle(mkDeck());Hh={};
+  H.players.forEach((p,i)=>{Hh[p.id]=d.slice(i*H.round,(i+1)*H.round);});
+  const ti=n*H.round;
+  H.trump=ti<d.length?d[ti]:null;
+  H.trumpSuit=(H.trump&&suit(H.trump))?suit(H.trump):null;
+  H.leader=firstBidder();
+  if(H.trump&&isW(H.trump)){H.phase='trumpPick';H.turn=H.players[H.dealerIdx].id;}
+  else{H.phase='bidding';H.turn=H.leader;}
+  await commit();
+}
+async function endRound(){
+  const rows={};
+  H.players.forEach(p=>{const b=H.bids[p.id],w=H.won[p.id],pts=points(H.cfg.scoring,b,w);H.scores[p.id]=(H.scores[p.id]||0)+pts;rows[p.id]={b,w,pts};});
+  H.history.push({r:H.round,rows});
+  H.phase=H.round>=H.total?'gameOver':'roundEnd';H.turn=null;H.trick=[];
+  await commit();
+}
+async function finishTrick(){
+  const w=H.winner;H.trick=[];H.resolving=false;H.winner=null;
+  if(H.tp>=H.round){await endRound();return;}
+  H.leader=w;H.turn=w;await commit();
+}
+async function handleMove(pid,m){
+  if(!H||!m)return;
+  if(m.k!==ctxKey(H)||H.resolving||!H.players.some(p=>p.id===pid))return;
+  const n=H.players.length;
+  if(m.t==='trump'){
+    if(H.phase!=='trumpPick'||H.turn!==pid||!SK.includes(m.v))return;
+    H.trumpSuit=m.v;H.phase='bidding';H.turn=H.leader;await commit();return;
+  }
+  if(m.t==='bid'){
+    if(H.phase!=='bidding'||H.turn!==pid)return;
+    const v=m.v;if(!Number.isInteger(v)||v<0||v>H.round)return;
+    H.bids[pid]=v;
+    if(Object.keys(H.bids).length>=n){H.phase='playing';H.turn=H.leader;}
+    else H.turn=H.players[(idxOf(pid)+1)%n].id;
+    await commit();return;
+  }
+  if(m.t==='play'){
+    if(H.phase!=='playing'||H.turn!==pid)return;
+    const hand=Hh[pid]||[],c=m.v;
+    if(typeof c!=='string'||!hand.includes(c)||!legal(c,hand,H.trick))return;
+    Hh[pid]=hand.filter(x=>x!==c);
+    H.trick.push({p:pid,c});
+    if(H.trick.length<n){H.turn=H.players[(idxOf(pid)+1)%n].id;await commit();return;}
+    const w=trickWinner(H.trick,H.trumpSuit);
+    H.won[w]=(H.won[w]||0)+1;H.tp++;H.resolving=true;H.winner=w;H.turn=null;
+    await commit();await sleep(2400);await finishTrick();
+  }
+}
+function hostAct(a,v){
+  enqueue(async()=>{
+    if(!H)return;
+    if(a==='scoring'&&H.phase==='lobby'){H.cfg.scoring=v;await commit();}
+    else if(a==='start'&&H.phase==='lobby'&&H.players.length>=2){
+      H.total=Math.min(20,Math.floor(60/H.players.length));H.round=0;H.scores={};H.history=[];H.bids={};H.won={};
+      await dealRound();
+    }
+    else if(a==='next'&&H.phase==='roundEnd'){await dealRound();}
+    else if(a==='again'&&H.phase==='gameOver'){H.phase='lobby';H.round=0;H.tp=0;H.scores={};H.history=[];H.trick=[];H.bids={};H.won={};H.turn=null;Hh={};await commit();}
+  });
+}
+
+/* ---------- player actions ---------- */
+function sendMove(t,v){
+  if(!S)return;
+  const m={t,v,k:ctxKey(S)};
+  if(hostOn)enqueue(()=>handleMove(uid,m));
+  else if(hostConn&&hostConn.open)hostConn.send(Object.assign({type:'move'},m));
+  else setErr('Not connected to the host. Reconnecting…');
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act],[data-c]');if(!el||!S)return;
+  const a=el.dataset.act;
+  if(!a&&el.dataset.c&&el.closest('#hand')){
+    if(el.classList.contains('dim')||S.turn!==uid||S.phase!=='playing')return;
+    sel=(sel===el.dataset.c)?null:el.dataset.c;render();return;
+  }
+  if(a==='leave'){leave();}
+  else if(a==='copy'){try{navigator.clipboard.writeText(location.href.split('#')[0]+'#r-'+S.code).then(()=>{el.textContent='Copied';}).catch(()=>{});}catch(x){}}
+  else if(a==='bid'){sendMove('bid',parseInt(el.dataset.v,10));}
+  else if(a==='trump'){sendMove('trump',el.dataset.v);}
+  else if(a==='play'){if(sel){const c=sel;sel=null;sendMove('play',c);render();}}
+  else if(a==='scoring'){hostAct('scoring',el.dataset.v);}
+  else if(a==='start'||a==='next'||a==='again'){hostAct(a);}
+});
+
+/* ---------- render ---------- */
+function render(){
+  if(!S)return;
+  $('home').hidden=true;$('game').hidden=false;
+  const me=S.players.find(p=>p.id===uid);
+  const host=S.host===uid,myTurn=S.turn===uid;
+  const nm=id=>{const p=S.players.find(x=>x.id===id);return p?esc(p.name):'?';};
+  if(sel&&(!myTurn||S.phase!=='playing'||!myHand.includes(sel)))sel=null;
+  let o=(!hostOn&&!online?'<div class="hint" style="color:var(--bad);margin-bottom:6px">Reconnecting to the host…</div>':'')+`<div class="top"><button class="ghost" data-act="leave">← Leave</button><div class="codechip">Room<b>${esc(S.code)}</b><button class="ghost sm" data-act="copy">Copy</button></div></div>`;
+  const inRound=['trumpPick','bidding','playing','roundEnd','gameOver'].includes(S.phase);
+  if(!me){
+    o+=`<div class="felt"><div class="big">${S.phase==='lobby'?'Joining…':'Game already started'}</div><p class="hint">${S.phase==='lobby'?'Waiting for the host to add you.':'You can only join while the host is still in the lobby.'}</p></div>`;
+    $('gamebody').innerHTML=o;return;
+  }
+  /* player strip */
+  const stripPl=S.players.map((p,i)=>{
+    const bid=S.bids?S.bids[p.id]:undefined,won=S.won?S.won[p.id]:0;let sub='';
+    if(S.phase==='bidding'||S.phase==='trumpPick')sub=bid===undefined?'bid …':'bid '+bid;
+    else if(S.phase==='playing'||S.phase==='roundEnd')sub=`won ${won||0} / bid ${bid}`;
+    const dealer=inRound&&S.phase!=='gameOver'&&i===S.dealerIdx;
+    return `<div class="pl ${S.turn===p.id?'turn':''} ${p.id===uid?'me':''}"><div class="pn">${esc(p.name)}${dealer?' <span class="dl">D</span>':''}</div><div class="ps">${(S.scores&&S.scores[p.id])||0}</div><div class="pb">${sub}</div></div>`;
+  }).join('');
+  o+=`<div class="strip">${stripPl}</div>`;
+
+  if(S.phase==='lobby'){
+    o+=`<div class="felt"><div class="big">Lobby</div><p class="hint">Friends open this page and join with code <b>${esc(S.code)}</b>, or tap Copy and send them the link. Keep this tab open: you are the host.</p><div class="list">${S.players.map(p=>`<span class="chip">${esc(p.name)}${p.id===S.host?' 👑':''}</span>`).join('')}</div>`;
+    if(host){
+      o+=`<p class="hint">Scoring</p><div class="acts"><button data-act="scoring" data-v="classic" class="${S.cfg.scoring==='classic'?'go':''}">Classic</button><button data-act="scoring" data-v="simple" class="${S.cfg.scoring==='simple'?'go':''}">Simple ±10</button></div>
+      <p class="hint">${S.cfg.scoring==='classic'?'Exact bid: 20 + 10 per trick. Miss: −10 per trick off.':'Exact bid: +10. Miss: −10.'}</p>
+      <div class="acts"><button class="go" data-act="start" ${S.players.length<2?'disabled':''}>Start game (${S.players.length} player${S.players.length===1?'':'s'})</button></div>
+      <p class="hint">${S.players.length<3?'Best with 3–6 players.':'Rounds: '+Math.min(20,Math.floor(60/S.players.length))}</p>`;
+    }else o+=`<p class="hint">Waiting for the host to start…</p>`;
+    o+=`</div>`;
+    $('gamebody').innerHTML=o;return;
+  }
+
+  /* table */
+  let trumpHtml='';
+  if(!S.trump)trumpHtml='<span>No trump this round</span>';
+  else if(isJ(S.trump))trumpHtml=`${cardHtml(S.trump,'mini')}<span>Jester turned: no trump</span>`;
+  else if(isW(S.trump))trumpHtml=`${cardHtml(S.trump,'mini')}<span>${S.trumpSuit?`Trump: <b style="color:${SUITS[S.trumpSuit].c}">${SUITS[S.trumpSuit].s} ${SUITS[S.trumpSuit].n}</b>`:'Wizard turned: dealer picks'}</span>`;
+  else trumpHtml=`${cardHtml(S.trump,'mini')}<span>Trump: <b style="color:${SUITS[S.trumpSuit].c}">${SUITS[S.trumpSuit].s} ${SUITS[S.trumpSuit].n}</b></span>`;
+  const bidSum=Object.values(S.bids||{}).reduce((a,b)=>a+b,0);
+  o+=`<div class="felt"><div class="meta"><div class="trump">${trumpHtml}</div><div>Round ${S.round}/${S.total}</div></div>`;
+
+  let status='';
+  if(S.phase==='trumpPick')status=myTurn?'You are the dealer: choose trump':`${nm(S.turn)} is choosing trump…`;
+  else if(S.phase==='bidding')status=myTurn?'Your bid: how many tricks will you win?':`${nm(S.turn)} is bidding…`;
+  else if(S.phase==='playing'){
+    if(S.resolving)status=`${nm(S.winner)} takes the trick`;
+    else status=myTurn?(sel?'Confirm your card':'Your turn: tap a card'):`${nm(S.turn)} to play…`;
+  }
+  if(S.phase==='bidding'||S.phase==='playing'||S.phase==='trumpPick'){
+    if(S.phase!=='trumpPick'&&Object.keys(S.bids||{}).length)o+=`<div class="hint">Bids so far: ${bidSum} of ${S.round} tricks</div>`;
+    if(S.phase==='playing'){
+      const tr=(S.trick||[]).map(t=>`<div class="tc ${S.resolving&&S.winner===t.p?'win':''}">${cardHtml(t.c)}<div>${nm(t.p)}</div></div>`).join('');
+      o+=`<div class="trick">${tr||'<span class="hint">Lead a card</span>'}</div>`;
+    }
+    o+=`<div class="status" aria-live="polite">${status}</div>`;
+    if(S.phase==='trumpPick'&&myTurn)o+=`<div class="acts">${SK.map(s=>`<button data-act="trump" data-v="${s}" style="color:${SUITS[s].c}">${SUITS[s].s}</button>`).join('')}</div>`;
+    if(S.phase==='bidding'&&myTurn){let b='';for(let i=0;i<=S.round;i++)b+=`<button data-act="bid" data-v="${i}">${i}</button>`;o+=`<div class="acts">${b}</div>`;}
+    if(S.phase==='playing'&&myTurn&&sel)o+=`<div class="acts"><button class="go" data-act="play">Play ${cardName(sel)}</button></div>`;
+  }
+  if(S.phase==='roundEnd'||S.phase==='gameOver'){
+    const last=S.history[S.history.length-1];
+    if(S.phase==='gameOver'){
+      const rk=S.players.slice().sort((a,b)=>(S.scores[b.id]||0)-(S.scores[a.id]||0));
+      const top=S.scores[rk[0].id]||0,ws=rk.filter(p=>(S.scores[p.id]||0)===top);
+      o+=`<div class="big">🏆 ${ws.map(p=>esc(p.name)).join(' & ')} wins!</div><table><tr><th>#</th><th>Player</th><th>Score</th></tr>${rk.map((p,i)=>`<tr><td>${i+1}</td><td>${esc(p.name)}</td><td>${S.scores[p.id]||0}</td></tr>`).join('')}</table>`;
+      if(host)o+=`<div class="acts"><button class="go" data-act="again">Play again</button></div>`;else o+=`<p class="hint">Waiting for the host to start a new game…</p>`;
+      o+=`<details><summary>Round by round</summary><div class="scroll"><table><tr><th>Rd</th>${S.players.map(p=>`<th>${esc(p.name)}</th>`).join('')}</tr>${S.history.map(h=>`<tr><td>${h.r}</td>${S.players.map(p=>{const r=h.rows[p.id];return `<td class="${r.pts>=0?'pos':'neg'}">${r.b}/${r.w} · ${r.pts>0?'+':''}${r.pts}</td>`;}).join('')}</tr>`).join('')}</table></div></details>`;
+    }else if(last){
+      o+=`<div class="big">Round ${last.r} results</div><table><tr><th>Player</th><th>Bid</th><th>Won</th><th>Pts</th><th>Total</th></tr>${S.players.map(p=>{const r=last.rows[p.id];return `<tr><td>${esc(p.name)}</td><td>${r.b}</td><td>${r.w}</td><td class="${r.pts>=0?'pos':'neg'}">${r.pts>0?'+':''}${r.pts}</td><td>${S.scores[p.id]||0}</td></tr>`;}).join('')}</table>`;
+      if(host)o+=`<div class="acts"><button class="go" data-act="next">Deal round ${S.round+1}</button></div>`;else o+=`<p class="hint">Waiting for the host to deal the next round…</p>`;
+    }
+  }
+  o+=`</div>`;
+  /* hand */
+  if(['trumpPick','bidding','playing'].includes(S.phase)&&myHandRound===S.round){
+    const trick=S.trick||[];
+    o+=`<div class="hint">Your hand</div><div class="hand" id="hand">${sortHand(myHand).map(c=>{
+      const dim=S.phase==='playing'&&myTurn&&!S.resolving&&!legal(c,myHand,trick);
+      return cardHtml(c,(c===sel?'sel ':'')+(dim?'dim':''));
+    }).join('')}</div>`;
+    if(S.phase==='playing'&&myTurn&&!S.resolving&&trick.length&&leadSuitOf(trick)&&myHand.some(c=>suit(c)===leadSuitOf(trick)))o+=`<p class="hint">You must follow ${SUITS[leadSuitOf(trick)].n} (wizards and jesters are always allowed).</p>`;
+  }
+  $('gamebody').innerHTML=o;
+}
+
+/* ---------- boot ---------- */
+(function boot(){
+  if(typeof Peer==='undefined'){$('conn').textContent='Could not load the networking library. Check your internet connection and reload.';return;}
+  $('conn').textContent='Ready.';$('create').disabled=false;$('join').disabled=false;
+  const saved=store.get('wiz.room'),role=store.get('wiz.role');
+  if(saved){$('resume').hidden=false;$('resume').textContent=(role==='host'?'Resume hosting room ':'Rejoin room ')+saved;}
+  if(hm&&$('nick').value&&!(saved&&role==='host'&&saved.toUpperCase()===hm[1].toUpperCase())){myName=cleanName($('nick').value);joinRoom(hm[1].toUpperCase());}
+})();
+})();
+</script>
+</body>
+</html>
