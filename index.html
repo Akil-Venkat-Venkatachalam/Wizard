@@ -175,6 +175,10 @@ function setErr(t){$('err').textContent=t||'';}
 uid=store.get('wiz.pid');
 if(!uid){const a=new Uint8Array(8);crypto.getRandomValues(a);uid='p'+Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');store.set('wiz.pid',uid);}
 const clone=o=>JSON.parse(JSON.stringify(o));
+const PCFG={debug:0,config:{iceCandidatePoolSize:4,iceServers:[
+  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:global.stun.twilio.com:3478']},
+  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp','turns:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
+]}};
 let showLast=false,rx={};
 const RX=['👏','😂','😱','😈','🔥','🤔'];
 
@@ -214,7 +218,7 @@ function hostRoom(c,n,restore,tries){
   tries=tries||0;leaving=false;
   const L='ABCDEFGHJKLMNPQRSTUVWXYZ';
   if(!c){c='';for(let i=0;i<4;i++)c+=L[rnd(L.length)];}
-  const p=new Peer('wiz-'+c);peer=p;
+  const p=new Peer('wiz-'+c,PCFG);peer=p;
   p.on('open',()=>{
     setErr('');code=c;store.set('wiz.room',c);store.set('wiz.role','host');
     if(restore){H=restore.H;Hh=restore.Hh||{};}
@@ -273,7 +277,7 @@ function sendReact(e){
 function joinRoom(c){
   code=c;leaving=false;store.set('wiz.room',c);store.set('wiz.role','guest');
   $('conn').textContent='Joining room '+c+'…';
-  const p=new Peer();peer=p;
+  const p=new Peer(undefined,PCFG);peer=p;
   p.on('open',()=>connectHost());
   p.on('error',e=>{
     if(leaving)return;
@@ -287,7 +291,9 @@ function joinRoom(c){
 function connectHost(){
   if(leaving||!peer||peer.destroyed)return;
   const c=peer.connect('wiz-'+code,{reliable:true});hostConn=c;
-  c.on('open',()=>{online=true;c.send({type:'join',pid:uid,name:myName||cleanName(store.get('wiz.name'))});});
+  clearTimeout(retry);
+  const slow=setTimeout(()=>{if(!online&&!leaving&&!S){setErr('Still trying to reach the host… If this stays stuck, switch between Wi-Fi and mobile data, make sure the host has the page open, then try again.');}},12000);
+  c.on('open',()=>{clearTimeout(slow);setErr('');online=true;c.send({type:'join',pid:uid,name:myName||cleanName(store.get('wiz.name'))});});
   c.on('data',d=>{
     if(!d)return;
     if(d.type==='state'){S=d.S;render();}
